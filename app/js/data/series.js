@@ -38,6 +38,22 @@ export const SERIES = {
     note: 'Estimate at 1 July each year.',
     values: [35.7, 36.1, 36.6, 37.1, 37.6, 38.0, 38.4, 39.0, 40.1, 41.0],
   },
+  policyRate: {
+    id: 'policyRate',
+    label: 'Bank of Canada policy rate',
+    unit: '% at year-end',
+    source: 'Bank of Canada, policy rate announcements, 2015–2024',
+    note: 'Target for the overnight rate at 31 December each year.',
+    values: [0.5, 0.5, 1.0, 1.75, 1.75, 0.25, 0.25, 4.25, 5.0, 3.25],
+  },
+  housingStarts: {
+    id: 'housingStarts',
+    label: 'Housing starts',
+    unit: 'thousands of units',
+    source: 'Canada Mortgage and Housing Corporation, 2024',
+    note: 'All areas, annual total.',
+    values: [195.5, 197.9, 219.8, 212.8, 195.0, 218.7, 271.2, 262.0, 240.8, 245.4],
+  },
 };
 
 // The decade at a glance: the story each series tells, in one sentence.
@@ -50,6 +66,10 @@ export const SERIES_STORIES = {
     'Unemployment fell to a record-low 5.3% in 2022, then rose as higher rates cooled hiring, reaching 6.3% on average in 2024 and 6.7% by December.',
   population:
     'Population growth accelerated every year after 2021, from 38.4 million to 41.0 million — the fastest sustained growth in seven decades.',
+  policyRate:
+    'The rate sat near zero through the pandemic, then rose faster than at any time since the 1980s — 0.25% to 5.00% in fifteen months — before five cuts in 2024 brought it to 3.25%.',
+  housingStarts:
+    'Starts jumped to a record 271,000 in 2021, stayed above 240,000 for four straight years, and reached 245,000 in 2024 — still short of the pace demographers say the country needs.',
 };
 
 // Monthly CPI path through 2024, for the economy page's detail chart.

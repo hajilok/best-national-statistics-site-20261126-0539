@@ -9,6 +9,7 @@ const navLinks = [...document.querySelectorAll('.mainnav a[data-route]')];
 
 const PAGE_TITLES = {
   overview: 'Boreal Ledger — National Statistics Observatory of Canada',
+  decade: 'The Decade in Six Charts | Boreal Ledger',
   economy: 'Economy, Prices & Money | Boreal Ledger',
   people: 'People & Population | Boreal Ledger',
   regions: 'Provinces & Territories | Boreal Ledger',
@@ -16,6 +17,7 @@ const PAGE_TITLES = {
 };
 
 const PAGE_RENDERERS = {
+  decade: () => import('./views/decade.js').then((m) => m.renderDecadePage),
   economy: () => import('./views/economy.js').then((m) => m.renderEconomyPage),
   people: () => import('./views/people.js').then((m) => m.renderPeoplePage),
   regions: () => import('./views/regions.js').then((m) => m.renderRegionsPage),

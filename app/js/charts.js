@@ -109,6 +109,31 @@ export function donutChart({ parts, size = 190, centre, colours = ['#2f6b4f', '#
   </div>`;
 }
 
+// Compact sparkline: the decade's shape in one glance, no axes, with
+// endpoint dots and values. Used under the overview stat cards.
+export function sparkline({ values, width = 220, height = 40, color = '#2f6b4f' }) {
+  const padX = 3, padT = 8, padB = 4;
+  const innerW = width - padX * 2;
+  const innerH = height - padT - padB;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const x = (i) => padX + (i * innerW) / (values.length - 1);
+  const y = (v) => padT + innerH - ((v - min) / span) * innerH;
+  const points = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const first = values[0], last = values[values.length - 1];
+  // Value labels sit on the empty side of the line so they never clip:
+  // below the dot when the endpoint is high, above it when low.
+  const labelY = (v) => (y(v) < height / 2 ? y(v) + 14 : y(v) - 5);
+  return `<svg class="spark" viewBox="0 0 ${width} ${height}" role="img" aria-label="Trend, ${formatTick(first)} to ${formatTick(last)}">
+    <polyline points="${points}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${x(0).toFixed(1)}" cy="${y(first).toFixed(1)}" r="2.6" fill="${color}"/>
+    <circle cx="${x(values.length - 1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="2.6" fill="${color}"/>
+    <text x="${x(0).toFixed(1)}" y="${labelY(first).toFixed(1)}" font-size="9.5" fill="#7d8b83">${formatTick(first)}</text>
+    <text x="${x(values.length - 1).toFixed(1)}" y="${labelY(last).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="${color}">${formatTick(last)}</text>
+  </svg>`;
+}
+
 // Axis tick formatter: one decimal, no trailing ".0" on whole numbers.
 export function formatTick(v) {
   const rounded = Math.round(v * 10) / 10;

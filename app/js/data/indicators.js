@@ -7,6 +7,7 @@
 export const KEY_INDICATORS = [
   {
     id: 'population',
+    series: 'population',
     label: 'Population',
     value: '41.0',
     unit: 'million',
@@ -17,6 +18,7 @@ export const KEY_INDICATORS = [
   },
   {
     id: 'gdp',
+    series: 'gdpGrowth',
     label: 'Nominal GDP',
     value: 'C$3.08',
     unit: 'trillion',
@@ -27,6 +29,7 @@ export const KEY_INDICATORS = [
   },
   {
     id: 'cpi',
+    series: 'cpi',
     label: 'Consumer inflation',
     value: '2.4',
     unit: '% a year',
@@ -37,6 +40,7 @@ export const KEY_INDICATORS = [
   },
   {
     id: 'unemployment',
+    series: 'unemployment',
     label: 'Unemployment rate',
     value: '6.7',
     unit: '%',
@@ -47,6 +51,7 @@ export const KEY_INDICATORS = [
   },
   {
     id: 'policy-rate',
+    series: 'policyRate',
     label: 'Bank of Canada rate',
     value: '3.25',
     unit: '%',
@@ -84,6 +89,47 @@ export const KEY_INDICATORS = [
     direction: 'flat',
     note: 'Merchandise trade, 2024',
     source: 'Statistics Canada, Canadian International Merchandise Trade, 2024',
+  },
+  {
+    id: 'immigration',
+    label: 'New permanent residents',
+    value: '484,000',
+    unit: 'admitted in 2024',
+    change: 'near the 485,000 federal target',
+    direction: 'up',
+    note: 'Permanent residents admitted, 2024',
+    source: 'Immigration, Refugees and Citizenship Canada, 2024',
+  },
+  {
+    id: 'housing-starts',
+    label: 'Housing starts',
+    value: '245,000',
+    unit: 'homes started',
+    series: 'housingStarts',
+    change: 'up from 241,000 in 2023',
+    direction: 'up',
+    note: 'Housing starts, all areas, 2024',
+    source: 'Canada Mortgage and Housing Corporation, 2024',
+  },
+  {
+    id: 'employment',
+    label: 'Employment',
+    value: '20.6',
+    unit: 'million employed',
+    change: '+1.0% on December 2023',
+    direction: 'up',
+    note: 'Labour Force Survey, December 2024',
+    source: 'Statistics Canada, Labour Force Survey, Dec 2024',
+  },
+  {
+    id: 'household-debt',
+    label: 'Household debt',
+    value: '179',
+    unit: '% of disposable income',
+    change: 'down from 182% in late 2023',
+    direction: 'down',
+    note: 'Household credit-market debt, Q3 2024',
+    source: 'Statistics Canada, National balance sheet accounts, 2024',
   },
 ];
 

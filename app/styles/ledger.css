@@ -200,3 +200,23 @@ table.data tr.total td { font-weight: 700; border-top: 2px solid var(--line-stro
   table.data { font-size: 13px; }
   table.data th, table.data td { padding: 6px 6px; }
 }
+
+/* The decade page: six small-multiple charts in a 3 x 2 grid, dense enough
+   to read as one screen of evidence. Sparklines under the overview cards. */
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.mini-chart { padding: 8px 14px; }
+.mini-chart h3 { font-size: 15px; margin: 0 0 3px; }
+.mini-chart .figure svg { width: 100%; height: auto; display: block; }
+.mini-chart .fig-cap { font-size: 12px; line-height: 1.35; margin: 3px 0 2px; }
+.mini-chart .src { font-size: 11px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-card .spark { width: 100%; height: 40px; display: block; margin: 2px 0 4px; }
+@media (max-width: 900px) {
+  .chart-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 560px) {
+  .chart-grid { grid-template-columns: 1fr; }
+}
