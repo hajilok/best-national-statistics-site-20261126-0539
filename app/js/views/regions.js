@@ -1,280 +1,114 @@
-// Provinces, Territories & Housing Atlas view (#/regions) — 8-metric 13-jurisdiction choropleth map,
-// Top 6 CMA housing benchmarks, dual-bar side-by-side comparator with affordability ratios, and sortable matrix.
+// Regions page: all thirteen provinces and territories in one sortable
+// table, plus a head-to-head comparator. Every row carries the same two
+// sourced facts — population (2024) and share of national GDP (2023) —
+// so any two regions can be compared on equal footing.
 
-import { CANADA_BENCHMARK, REGIONS, REGION_METRICS, TOP_CMAS_HOUSING } from '../data/regions.js';
-import { computeAffordability } from '../calculators.js';
-import { escapeHtml, renderTileMap } from '../charts.js';
-import { renderHorizontalBars } from '../charts-detail.js';
-import { downloadCsv } from '../export.js';
+import { PROVINCES, PROVINCE_SOURCES, totalPopulation, populationShare, formatPopulation, COMPARE_METRICS } from '../data/provinces.js';
+import { barChart, escapeHtml } from '../charts.js';
 
-export function renderRegionsPage(container) {
-  let metricKey = 'gdpPerCap2024';
-  let provA = 'ON';
-  let provB = 'AB';
-  let clickSlot = 'A';
-  let sortKey = 'pop2025';
-  let sortDir = -1;
+function provinceRows(rows, total) {
+  return rows.map((p) => {
+    const share = populationShare(p, total);
+    const barWidth = Math.min(100, (share / 40) * 100);
+    return `<tr>
+      <td><strong>${escapeHtml(p.name)}</strong> <span class="pill">${escapeHtml(p.code)}</span></td>
+      <td>${escapeHtml(p.capital)}</td>
+      <td class="num">${p.joined}</td>
+      <td class="num">${formatPopulation(p.population)}</td>
+      <td class="num">${share.toFixed(1)}%</td>
+      <td><span class="bar-track"><span class="bar-fill" style="width:${barWidth.toFixed(1)}%"></span></span><span class="num">${p.gdpShare.toFixed(1)}%</span></td>
+      <td>${escapeHtml(p.note)}</td>
+    </tr>`;
+  }).join('');
+}
 
-  function draw() {
-    const metric = REGION_METRICS.find((m) => m.key === metricKey) || REGION_METRICS[0];
-    const regA = REGIONS.find((r) => r.code === provA) || REGIONS[4];
-    const regB = REGIONS.find((r) => r.code === provB) || REGIONS[1];
-    const affA = computeAffordability(regA);
-    const affB = computeAffordability(regB);
-    const affCA = computeAffordability(CANADA_BENCHMARK);
+function bindComparator(root) {
+  const a = root.querySelector('#cmp-a');
+  const b = root.querySelector('#cmp-b');
+  const metric = root.querySelector('#cmp-metric');
+  const out = root.querySelector('#cmp-output');
+  const verdict = root.querySelector('#cmp-verdict');
+  if (!a || !b || !metric || !out) return;
 
-    const byMetric = [...REGIONS].sort((a, b) => b[metric.key] - a[metric.key]);
-    const highest = byMetric[0];
-    const lowest = byMetric[byMetric.length - 1];
+  const options = PROVINCES.map((p) => `<option value="${p.code}">${escapeHtml(p.name)}</option>`).join('');
+  a.innerHTML = options;
+  b.innerHTML = options;
+  a.value = 'ON';
+  b.value = 'QC';
+  metric.innerHTML = COMPARE_METRICS.map((m) => `<option value="${m.id}">${escapeHtml(m.label)}</option>`).join('');
 
-    const sorted = [...REGIONS].sort((a, b) => {
-      const av = a[sortKey];
-      const bv = b[sortKey];
-      return typeof av === 'string' ? av.localeCompare(bv) * sortDir : (av - bv) * sortDir;
+  function update() {
+    const pa = PROVINCES.find((p) => p.code === a.value);
+    const pb = PROVINCES.find((p) => p.code === b.value);
+    const m = COMPARE_METRICS.find((x) => x.id === metric.value);
+    const total = totalPopulation(PROVINCES);
+    const valueOf = (p) => (m.id === 'share' ? populationShare(p, total) : p[m.id]);
+    const va = valueOf(pa);
+    const vb = valueOf(pb);
+    const winner = va === vb ? null : va > vb ? pa : pb;
+    const ratio = va && vb ? (Math.max(va, vb) / Math.min(va, vb)).toFixed(1) : '1.0';
+    out.innerHTML = barChart({
+      rows: [
+        { label: pa.name, value: va, color: '#2f6b4f' },
+        { label: pb.name, value: vb, color: '#d99a2b' },
+      ],
+      format: m.format,
     });
-
-    const opts = (sel) =>
-      REGIONS.map((r) => `<option value="${r.code}"${r.code === sel ? ' selected' : ''}>${escapeHtml(r.name)} (${r.code})</option>`).join('');
-
-    const cmaBars = renderHorizontalBars({
-      items: TOP_CMAS_HOUSING.map((c) => ({
-        label: `${c.cma.replace(' (GTA)', '')} ($${c.rent2025.toLocaleString('en-CA')}/mo)`,
-        value: c.hpi2025 / 1000,
-        highlight: c.hpi2025 >= 900000,
-      })),
-      maxVal: 1220,
-      width: 492,
-      labelWidth: 168,
-      barHeight: 16,
-      gap: 4,
-      colorFn: (d) => (d.value >= 900 ? '#B83227' : '#0E6F7A'),
-      valueFormat: (d) => `$${Math.round(d.value)}k`,
-    });
-
-    const compareSpecs = [
-      { label: 'GDP / Capita (2024)', a: regA.gdpPerCap2024, b: regB.gdpPerCap2024, ca: '$75,300', max: 130000, fmt: (v) => `$${v.toLocaleString('en-CA')}` },
-      { label: 'Median After-Tax Income', a: regA.medianIncome2023, b: regB.medianIncome2023, ca: '$74,200', max: 105000, fmt: (v) => `$${v.toLocaleString('en-CA')}` },
-      { label: '2-BR Avg. Rent (CMHC Oct 25)', a: regA.rent2br2025, b: regB.rent2br2025, ca: '$1,550/mo', max: 3100, fmt: (v) => `$${v.toLocaleString('en-CA')}/mo` },
-      { label: 'Avg. Home Price (2025)', a: regA.homePrice, b: regB.homePrice, ca: '$682k', max: 1000000, fmt: (v) => `$${Math.round(v / 1000)}k` },
-      { label: 'Home Price / Income Ratio', a: affA.priceToIncome, b: affB.priceToIncome, ca: `${affCA.priceToIncome.toFixed(1)}x`, max: 14, fmt: (v) => `${v.toFixed(1)}x` },
-      { label: 'Annual Rent / Income Share', a: affA.rentToIncomePct, b: affB.rentToIncomePct, ca: `${affCA.rentToIncomePct.toFixed(1)}%`, max: 42, fmt: (v) => `${v.toFixed(1)}%` },
-      { label: 'Unemployment Rate (2025)', a: regA.unemp2025, b: regB.unemp2025, ca: '6.8%', max: 11, fmt: (v) => `${v.toFixed(1)}%` },
-      { label: 'Non-Emitting Grid Share', a: regA.cleanElec, b: regB.cleanElec, ca: '80%', max: 100, fmt: (v) => `${v}%` },
-      { label: 'Life Expectancy (2021–23)', a: regA.lifeExp, b: regB.lifeExp, ca: '81.5 yrs', max: 85, fmt: (v) => `${v.toFixed(1)} yrs` },
-    ];
-
-    const arrow = (k) => (sortKey === k ? (sortDir === -1 ? ' ↓' : ' ↑') : '');
-
-    container.innerHTML = `
-      <div class="page-head">
-        <div>
-          <h1>Provinces, Territories &amp; Housing Atlas</h1>
-          <p>Sub-national benchmarks across all 13 jurisdictions plus Canada's top 6 metropolitan housing markets.</p>
-        </div>
-        <div class="head-actions">
-          <button class="btn btn-primary" id="export-regions-csv" type="button">Export 13 Jurisdictions CSV</button>
-        </div>
-      </div>
-
-      <div class="metric-tabs" role="group" aria-label="Select choropleth metric">
-        ${REGION_METRICS.map(
-          (m) => `<button class="metric-tab" type="button" data-metric="${m.key}" aria-pressed="${metricKey === m.key}">${escapeHtml(m.label)}</button>`,
-        ).join('')}
-      </div>
-
-      <section class="grid-atlas">
-        <div style="display:flex;flex-direction:column;gap:9px">
-          <article class="panel">
-            <div class="panel-head">
-              <div>
-                <h2 class="panel-title">Choropleth Tile Map &mdash; ${escapeHtml(metric.label)}</h2>
-                <p class="panel-desc">Click a tile to load Slot ${clickSlot} (comparing <strong>${regA.code}</strong> vs <strong>${regB.code}</strong>).</p>
-              </div>
-              <div class="seg-group" role="group" aria-label="Tile click slot">
-                <button class="seg-btn" type="button" data-slot="A" aria-pressed="${clickSlot === 'A'}">Click &rarr; A</button>
-                <button class="seg-btn" type="button" data-slot="B" aria-pressed="${clickSlot === 'B'}">Click &rarr; B</button>
-              </div>
-            </div>
-            <div class="chart-box">${renderTileMap(REGIONS, metric, [provA, provB])}</div>
-            <div class="mini-metrics">
-              <div class="mini-box"><small>Canada Average</small><strong class="tabular">${escapeHtml(metric.full(CANADA_BENCHMARK[metric.key]))}</strong></div>
-              <div class="mini-box"><small>Highest (${highest.code})</small><strong class="tabular" style="color:var(--teal)">${escapeHtml(metric.full(highest[metric.key]))}</strong></div>
-              <div class="mini-box"><small>Lowest (${lowest.code})</small><strong class="tabular" style="color:var(--green)">${escapeHtml(metric.full(lowest[metric.key]))}</strong></div>
-            </div>
-            <div class="panel-foot">
-              <span>${escapeHtml(metric.source)}</span>
-              <span>All 13 provinces &amp; territories</span>
-            </div>
-          </article>
-
-          <article class="panel">
-            <div class="panel-head">
-              <div>
-                <h2 class="panel-title">Top 6 CMA Home Prices &amp; Oct 2025 Rents</h2>
-                <p class="panel-desc">CREA/Board benchmark home price (bars) &amp; CMHC 2-BR rent (labels).</p>
-              </div>
-              <span class="code-chip">CREA · CMHC Oct 2025</span>
-            </div>
-            <div class="chart-box">${cmaBars}</div>
-            <div class="panel-foot">
-              <span>Sources: CREA/Local Boards (2025) &amp; CMHC Rental Market Report (Oct 2025).</span>
-            </div>
-          </article>
-        </div>
-
-        <article class="panel">
-          <div class="panel-head">
-            <div>
-              <h2 class="panel-title">Side-by-Side Comparator</h2>
-              <p class="panel-desc">Direct provincial comparison (Teal = A · Spruce = B) with housing affordability.</p>
-            </div>
-          </div>
-          <div class="compare-head">
-            <div class="field"><label class="sr-only" for="sel-a">Jurisdiction A</label><select id="sel-a">${opts(provA)}</select></div>
-            <button class="btn btn-sm" id="swap-provs" type="button" aria-label="Swap jurisdictions">&harr;</button>
-            <div class="field"><label class="sr-only" for="sel-b">Jurisdiction B</label><select id="sel-b">${opts(provB)}</select></div>
-          </div>
-          <div class="compare-bars">
-            ${compareSpecs
-              .map(
-                (s) => `<div class="cbar-item">
-                <div class="cbar-meta">
-                  <span style="color:var(--ink-2);font-weight:600">${escapeHtml(s.label)}</span>
-                  <span class="tabular" style="color:var(--muted)">CA: ${escapeHtml(s.ca)}</span>
-                </div>
-                <div class="cbar-vals tabular">
-                  <span style="color:var(--teal)">${regA.code}: ${escapeHtml(s.fmt(s.a))}</span>
-                  <span style="color:var(--green)">${regB.code}: ${escapeHtml(s.fmt(s.b))}</span>
-                </div>
-                <div class="cbar-tracks">
-                  <div class="cbar-track"><div class="cbar-fill" style="width:${Math.min(100, (s.a / s.max) * 100).toFixed(0)}%;background:var(--teal)"></div></div>
-                  <div class="cbar-track"><div class="cbar-fill" style="width:${Math.min(100, (s.b / s.max) * 100).toFixed(0)}%;background:var(--green)"></div></div>
-                </div>
-              </div>`,
-              )
-              .join('')}
-          </div>
-          <div class="panel-foot">
-            <span>Grid: ${regA.code} ${escapeHtml(regA.elecSource)} · ${regB.code} ${escapeHtml(regB.elecSource)}</span>
-          </div>
-        </article>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2 class="panel-title">All 13 Provinces &amp; Territories &mdash; Sortable Matrix</h2>
-            <p class="panel-desc">Click any column header to sort; Canada national benchmark pinned at top.</p>
-          </div>
-          <span class="code-chip">StatCan · CMHC · CREA · CER</span>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th class="sortable" data-sort="name">Jurisdiction${arrow('name')}</th>
-                <th class="num sortable" data-sort="pop2025">Pop (2025)${arrow('pop2025')}</th>
-                <th class="num sortable" data-sort="gdpPerCap2024">GDP / Cap${arrow('gdpPerCap2024')}</th>
-                <th class="num sortable" data-sort="medianIncome2023">Med. Income${arrow('medianIncome2023')}</th>
-                <th class="num sortable" data-sort="rent2br2025">2-BR Rent${arrow('rent2br2025')}</th>
-                <th class="num sortable" data-sort="homePrice">Home Price${arrow('homePrice')}</th>
-                <th class="num sortable" data-sort="unemp2025">Unemp.${arrow('unemp2025')}</th>
-                <th class="num sortable" data-sort="cleanElec">Clean Grid${arrow('cleanElec')}</th>
-                <th class="num sortable" data-sort="lifeExp">Life Exp.${arrow('lifeExp')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr class="row-pinned">
-                <td>Canada <span class="code-chip">CA</span></td>
-                <td class="num">41.61M</td>
-                <td class="num">$75,300</td>
-                <td class="num">$74,200</td>
-                <td class="num">$1,550</td>
-                <td class="num">$682k</td>
-                <td class="num">6.8%</td>
-                <td class="num">80%</td>
-                <td class="num">81.5</td>
-              </tr>
-              ${sorted
-                .map(
-                  (r) => `<tr data-pick="${r.code}" style="cursor:pointer">
-                  <td><strong>${escapeHtml(r.name)}</strong> <span class="code-chip">${r.code}</span></td>
-                  <td class="num">${r.pop2025 >= 1e6 ? `${(r.pop2025 / 1e6).toFixed(2)}M` : `${Math.round(r.pop2025 / 1e3)}k`}</td>
-                  <td class="num">$${r.gdpPerCap2024.toLocaleString('en-CA')}</td>
-                  <td class="num">$${r.medianIncome2023.toLocaleString('en-CA')}</td>
-                  <td class="num">$${r.rent2br2025.toLocaleString('en-CA')}</td>
-                  <td class="num">$${Math.round(r.homePrice / 1000)}k</td>
-                  <td class="num">${r.unemp2025.toFixed(1)}%</td>
-                  <td class="num">${r.cleanElec}%</td>
-                  <td class="num">${r.lifeExp.toFixed(1)}</td>
-                </tr>`,
-                )
-                .join('')}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    `;
-
-    container.querySelectorAll('[data-metric]').forEach((b) =>
-      b.addEventListener('click', () => {
-        metricKey = b.dataset.metric;
-        draw();
-      }),
-    );
-    container.querySelectorAll('[data-slot]').forEach((b) =>
-      b.addEventListener('click', () => {
-        clickSlot = b.dataset.slot;
-        draw();
-      }),
-    );
-    container.querySelectorAll('[data-region]').forEach((tile) => {
-      const pick = () => {
-        if (clickSlot === 'A') provA = tile.dataset.region;
-        else provB = tile.dataset.region;
-        draw();
-      };
-      tile.addEventListener('click', pick);
-      tile.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          pick();
-        }
-      });
-    });
-    container.querySelectorAll('[data-pick]').forEach((row) =>
-      row.addEventListener('click', () => {
-        provA = row.dataset.pick;
-        draw();
-      }),
-    );
-    container.querySelector('#sel-a')?.addEventListener('change', (e) => {
-      provA = e.target.value;
-      draw();
-    });
-    container.querySelector('#sel-b')?.addEventListener('change', (e) => {
-      provB = e.target.value;
-      draw();
-    });
-    container.querySelector('#swap-provs')?.addEventListener('click', () => {
-      [provA, provB] = [provB, provA];
-      draw();
-    });
-    container.querySelectorAll('[data-sort]').forEach((th) =>
-      th.addEventListener('click', () => {
-        const k = th.dataset.sort;
-        if (sortKey === k) sortDir = -sortDir;
-        else {
-          sortKey = k;
-          sortDir = -1;
-        }
-        draw();
-      }),
-    );
-    container.querySelector('#export-regions-csv')?.addEventListener('click', () => {
-      downloadCsv('canada-13-jurisdictions-2025.csv', REGIONS, 'StatCan 17-10-0009/36-10-0222/14-10-0327/11-10-0190; CMHC Oct 2025; CER');
-    });
+    verdict.innerHTML = winner
+      ? `<strong>${escapeHtml(winner.name)}</strong> leads on ${escapeHtml(m.label.toLowerCase())} — ${escapeHtml(m.format(Math.max(va, vb)))} against ${escapeHtml(m.format(Math.min(va, vb)))}, about ${ratio}&times; as much.`
+      : 'The two regions are equal on this measure.';
+    verdict.innerHTML += ` <span class="src">Population: Statistics Canada, 2024. GDP share: Statistics Canada, 2023.</span>`;
   }
+  a.addEventListener('change', update);
+  b.addEventListener('change', update);
+  metric.addEventListener('change', update);
+  update();
+}
 
-  draw();
+export function renderRegionsPage(root) {
+  const total = totalPopulation(PROVINCES);
+  const topByPop = [...PROVINCES].sort((x, y) => y.population - x.population).slice(0, 6);
+  const popBars = barChart({
+    rows: topByPop.map((p) => ({ label: p.name, value: p.population, color: p.code === 'ON' ? '#2f6b4f' : '#4c9a6d' })),
+    format: formatPopulation,
+  });
+
+  root.innerHTML = `
+    <p class="page-kicker">Regions &middot; provinces &amp; territories</p>
+    <h1 class="page-title">Thirteen regions, one country</h1>
+    <p class="page-lede">Ontario alone holds <strong>16.0 million</strong> people — more than Quebec
+    and British Columbia combined (14.6 million). The three territories together hold about
+    <strong>132,000</strong> people across 40% of Canada&rsquo;s land.</p>
+    <hr class="rule">
+
+    <section class="panel">
+      <h2>Compare two regions</h2>
+      <p>Pick any two provinces or territories and a measure. The bars scale to the larger value, so the gap is honest.</p>
+      <div class="controls">
+        <div class="control"><label for="cmp-a">First region</label><select id="cmp-a"></select></div>
+        <div class="control"><label for="cmp-b">Second region</label><select id="cmp-b"></select></div>
+        <div class="control"><label for="cmp-metric">Measure</label><select id="cmp-metric"></select></div>
+      </div>
+      <div class="figure" id="cmp-output"></div>
+      <p class="result-line" id="cmp-verdict"></p>
+    </section>
+
+    <section class="panel">
+      <h2>Population by region, 2024</h2>
+      <div class="figure">${popBars}</div>
+      <p class="fig-cap">The six largest regions. Ontario (15.9m) is nearly twice Quebec (8.9m); the Atlantic provinces and the territories are small enough to need the full table below.</p>
+      <p class="src"><b>Source:</b> Statistics Canada, Demographic Estimates, 1 July 2024</p>
+    </section>
+
+    <section class="panel">
+      <h2>Every province and territory</h2>
+      <table class="data">
+        <thead><tr><th>Region</th><th>Capital</th><th class="num">Joined</th><th class="num">Population</th><th class="num">Share of Canada</th><th>Share of GDP</th><th>Note</th></tr></thead>
+        <tbody>${provinceRows(PROVINCES, total)}</tbody>
+        <tfoot><tr class="total"><td>Canada</td><td>&mdash;</td><td class="num">&mdash;</td><td class="num">${formatPopulation(total)}</td><td class="num">100.0%</td><td class="num">100.0%</td><td>10 provinces, 3 territories</td></tr></tfoot>
+      </table>
+      <p class="src"><b>Source:</b> ${escapeHtml(PROVINCE_SOURCES)}</p>
+      <div class="callout"><strong>How to read the GDP column:</strong> the bar shows each region&rsquo;s share of national GDP (2023). Alberta&rsquo;s bar outruns its population share — energy output per person is far above the national average — while Atlantic Canada&rsquo;s bars run the other way.</div>
+    </section>`;
+  bindComparator(root);
 }

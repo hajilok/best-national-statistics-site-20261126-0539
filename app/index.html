@@ -4,61 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Boreal Ledger — National Statistics Observatory of Canada</title>
-<meta name="description" content="Offline-ready national statistics observatory for Canada with sourced macroeconomic, price, demographic, labour, regional, housing, and climate indicators.">
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="styles/observatory.css">
-<script type="module" src="js/app.js"></script>
+<meta name="description" content="Canada's key national statistics in one place: population, economy, prices, work, regions and sources. Every figure labelled with its source and year.">
+<link rel="stylesheet" href="styles/ledger.css">
 </head>
 <body>
-<a class="skip-link" href="#view">Skip to statistical content</a>
-
-<div class="app-shell">
-  <aside class="sidebar" id="sidebar" aria-label="Observatory navigation">
-    <div class="sidebar-top">
-      <a class="brand" href="#/" aria-label="Boreal Ledger Home">
-        <svg class="brand-crest" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
-          <rect x="1" y="1" width="30" height="30" rx="6" fill="#163542" stroke="#2f5b6b"/>
-          <rect x="6" y="19" width="4" height="7" rx="1" fill="#e5b34b"/>
-          <rect x="12" y="13" width="4" height="13" rx="1" fill="#2aa8b5"/>
-          <rect x="18" y="8" width="4" height="18" rx="1" fill="#d95843"/>
-          <rect x="24" y="6" width="2.5" height="20" rx="1" fill="#f3efe6"/>
-        </svg>
-        <span class="brand-copy">
-          <strong>Boreal Ledger</strong>
-          <small>Canada Statistics</small>
-        </span>
-      </a>
-      <div class="mobile-meta">
-        <button type="button" id="mobile-search-btn" class="icon-btn" aria-label="Toggle search">Search</button>
-        <span class="edition-pill">Nov 2026</span>
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="wordmark">
+      <span class="wordmark-leaf" aria-hidden="true">&#127811;</span>
+      <div>
+        <p class="wordmark-name">Boreal Ledger</p>
+        <p class="wordmark-sub">National Statistics Observatory of Canada</p>
       </div>
     </div>
-
-    <div class="search-box" id="search-box" role="search">
-      <label class="sr-only" for="global-search">Search indicators, tables, or provinces</label>
-      <input id="global-search" type="search" placeholder="Search series… (/)" autocomplete="off">
-      <div id="search-popover" class="search-popover" role="listbox" hidden></div>
-    </div>
-
-    <nav class="nav-rail" id="primary-nav" aria-label="Primary sections">
-      <a class="nav-link" href="#/" data-route="overview">Overview</a>
-      <a class="nav-link" href="#/economy" data-route="economy">Economy</a>
-      <a class="nav-link" href="#/people" data-route="people">People</a>
-      <a class="nav-link" href="#/regions" data-route="regions">Atlas</a>
-      <a class="nav-link" href="#/energy" data-route="energy">Energy</a>
-      <a class="nav-link" href="#/catalog" data-route="catalog">Catalog</a>
-    </nav>
-
-    <div class="sidebar-foot">
-      <div class="edition-card">
-        <div class="edition-dot">Nov 2026 Edition</div>
-        <p>Verified federal series through Oct 2026 · CAD &amp; metric · 100% offline.</p>
-      </div>
-      <div class="agency-strip">StatCan · BoC · CMHC · CER · ECCC · CIHI</div>
-    </div>
-  </aside>
-
-  <main id="view" class="canvas" tabindex="-1"></main>
-</div>
+    <p class="masthead-note">Independent observatory &middot; figures from Statistics Canada, the Bank of Canada and the provinces &middot; December 2024 edition</p>
+  </div>
+  <nav class="mainnav" aria-label="Sections">
+    <a href="#/" data-route="overview">Overview</a>
+    <a href="#/economy" data-route="economy">Economy</a>
+    <a href="#/people" data-route="people">People</a>
+    <a href="#/regions" data-route="regions">Regions</a>
+    <a href="#/sources" data-route="sources">Sources &amp; methods</a>
+  </nav>
+</header>
+<main id="view" class="view" aria-live="polite"></main>
+<footer class="colophon">
+  <p><strong>Boreal Ledger</strong> is an independent observatory, not affiliated with Statistics Canada or the Government of Canada. Every figure on this site carries its source and reference year; see <a href="#/sources">Sources &amp; methods</a> for the full catalogue, release calendar and revision notes.</p>
+  <p>All data shown is drawn from public releases. Figures are rounded for display; unrounded values live in the source tables. This site works entirely offline: no network requests, no trackers, no cookies.</p>
+</footer>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

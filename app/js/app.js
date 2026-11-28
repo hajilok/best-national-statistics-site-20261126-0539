@@ -1,100 +1,62 @@
-// Application router with literal dynamic import() code splitting, '/' keyboard search, and shot-ready hook.
+// Boreal Ledger router: hash routes, one module per section, lazy-loaded
+// after the first paint. Sets window.__shotReady so a screenshot run can
+// tell when a view has finished rendering.
 
 import { renderOverviewPage } from './views/overview.js';
-import { escapeHtml } from './charts.js';
 
-const viewContainer = document.getElementById('view');
-const navLinks = [...document.querySelectorAll('#primary-nav a[data-route]')];
-const searchBox = document.getElementById('search-box');
-const searchInput = document.getElementById('global-search');
-const searchPopover = document.getElementById('search-popover');
-const mobileSearchBtn = document.getElementById('mobile-search-btn');
+const mount = document.getElementById('view');
+const navLinks = [...document.querySelectorAll('.mainnav a[data-route]')];
 
-const ROUTE_TITLES = {
+const PAGE_TITLES = {
   overview: 'Boreal Ledger — National Statistics Observatory of Canada',
-  economy: 'Economy, Prices & Monetary Policy | Boreal Ledger',
-  people: 'Population, Demographics & Labour | Boreal Ledger',
-  regions: 'Provinces, Territories & Housing Atlas | Boreal Ledger',
-  energy: 'Energy, Climate, Health & Education | Boreal Ledger',
-  catalog: 'Open Data Catalog & Release Calendar | Boreal Ledger',
+  economy: 'Economy, Prices & Money | Boreal Ledger',
+  people: 'People & Population | Boreal Ledger',
+  regions: 'Provinces & Territories | Boreal Ledger',
+  sources: 'Sources & Methods | Boreal Ledger',
 };
 
-const ROUTE_LOADERS = {
+const PAGE_RENDERERS = {
   economy: () => import('./views/economy.js').then((m) => m.renderEconomyPage),
   people: () => import('./views/people.js').then((m) => m.renderPeoplePage),
   regions: () => import('./views/regions.js').then((m) => m.renderRegionsPage),
-  energy: () => import('./views/energy.js').then((m) => m.renderEnergyPage),
-  catalog: () => import('./views/catalog.js').then((m) => m.renderCatalogPage),
+  sources: () => import('./views/sources.js').then((m) => m.renderSourcesPage),
 };
 
-let renderSequence = 0;
-let searchIndexPromise = null;
+let latestRender = 0;
 
-function parseHashRoute() {
-  const slug = location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
-  return Object.hasOwn(ROUTE_LOADERS, slug) ? slug : 'overview';
+function currentRoute() {
+  const slug = window.location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
+  return Object.hasOwn(PAGE_RENDERERS, slug) ? slug : 'overview';
 }
 
-export async function renderCurrentRoute() {
-  const token = ++renderSequence;
-  window.__shotReady = false;
-  const route = parseHashRoute();
+function markNav(route) {
   for (const link of navLinks) {
     if (link.dataset.route === route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  document.title = ROUTE_TITLES[route];
+}
 
-  if (route === 'overview') {
-    renderOverviewPage(viewContainer);
-  } else {
-    const [{ ensureDetailStyles }, renderView] = await Promise.all([
-      import('./detail-styles.js'),
-      ROUTE_LOADERS[route](),
-    ]);
-    if (token !== renderSequence) return;
-    ensureDetailStyles();
-    renderView(viewContainer);
+export async function showRoute() {
+  const stamp = ++latestRender;
+  window.__shotReady = false;
+  const route = currentRoute();
+  markNav(route);
+  document.title = PAGE_TITLES[route];
+  try {
+    if (route === 'overview') {
+      renderOverviewPage(mount);
+    } else {
+      const render = await PAGE_RENDERERS[route]();
+      if (stamp !== latestRender) return;
+      render(mount);
+    }
+  } catch (error) {
+    mount.innerHTML = `<section class="panel"><h2>This section did not load</h2>
+      <p>The ${route} page failed to render (${String(error.message || error)}). The other sections are still available from the navigation above.</p></section>`;
   }
   window.scrollTo(0, 0);
   window.__shotReady = true;
 }
 
-export function bindGlobalSearch() {
-  if (!searchInput || !searchPopover) return;
-  async function updateResults() {
-    const query = searchInput.value.trim();
-    if (!query) {
-      searchPopover.hidden = true;
-      searchPopover.innerHTML = '';
-      return;
-    }
-    if (!searchIndexPromise) searchIndexPromise = import('./search-index.js');
-    const { filterSearchEntries } = await searchIndexPromise;
-    const matches = filterSearchEntries(query);
-    searchPopover.innerHTML = matches.length
-      ? matches.map((h) => `<a class="search-hit" href="${h.route}"><strong>${escapeHtml(h.title)}</strong><small>${escapeHtml(h.meta)}</small></a>`).join('')
-      : '<div class="search-hit"><strong>No matching series</strong><small>Try GDP, CPI, Alberta, GHG</small></div>';
-    searchPopover.hidden = false;
-  }
-
-  searchInput.addEventListener('input', () => void updateResults());
-  searchInput.addEventListener('focus', () => { if (searchInput.value.trim()) void updateResults(); });
-  searchPopover.addEventListener('click', () => { searchPopover.hidden = true; searchInput.value = ''; searchBox?.classList.remove('open'); });
-  document.addEventListener('click', (e) => { if (!searchBox?.contains(e.target) && e.target !== mobileSearchBtn) searchPopover.hidden = true; });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'SELECT') {
-      e.preventDefault();
-      searchBox?.classList.add('open');
-      searchInput.focus();
-    }
-  });
-  mobileSearchBtn?.addEventListener('click', () => {
-    searchBox?.classList.toggle('open');
-    if (searchBox?.classList.contains('open')) searchInput.focus();
-  });
-}
-
-bindGlobalSearch();
-window.addEventListener('hashchange', () => void renderCurrentRoute());
-void renderCurrentRoute();
+window.addEventListener('hashchange', () => void showRoute());
+void showRoute();

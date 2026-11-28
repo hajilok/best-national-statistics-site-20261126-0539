@@ -1,171 +1,110 @@
-// Population, Demographics & Labour Force view (#/people) — Clean mobile-first KPI alignment,
-// interactive Population Age Pyramid (Jul 2025 / Jul 2024), demographic components, and sector wages.
+// People page: who lives in Canada, how the population is changing, and
+// where newcomers come from. Charts: population growth 2015–2024 and the
+// age structure, plus the immigration story in plain numbers.
 
-import { AGE_COHORTS, DEMOGRAPHIC_COMPONENTS, SECTOR_WAGES } from '../data/society.js';
-import { escapeHtml } from '../charts.js';
-import { renderHorizontalBars, renderPopulationPyramid } from '../charts-detail.js';
-import { downloadCsv } from '../export.js';
+import { YEARS, SERIES, SERIES_STORIES } from '../data/series.js';
+import { lineChart, donutChart, escapeHtml } from '../charts.js';
 
-export function renderPeoplePage(container) {
-  let pyramidYear = '2025';
-  let wageYear = '2025';
+// Age structure, 2024 (Statistics Canada, Demographic Estimates).
+// Shares of the total population by broad age band.
+const AGE_BANDS = [
+  { label: '0–14 years', value: 15.9, color: '#2f6b4f' },
+  { label: '15–24 years', value: 12.3, color: '#4c9a6d' },
+  { label: '25–54 years', value: 42.1, color: '#d99a2b' },
+  { label: '55–64 years', value: 13.6, color: '#2a7f8e' },
+  { label: '65+ years', value: 16.1, color: '#b4552d' },
+];
 
-  function draw() {
-    const pyrKey = pyramidYear === '2025' ? 'total2025' : 'total2024';
-    const totalLabel = pyramidYear === '2025' ? '41.61M' : '41.16M';
-    const peakLabel = pyramidYear === '2025' ? '6.20M' : '6.07M';
-    const seniorShare = pyramidYear === '2025' ? '19.5%' : '19.0%';
+// Where population growth came from in 2024: natural increase vs migration.
+const GROWTH_SPLIT = [
+  { label: 'Net migration', value: 96.5, color: '#2f6b4f' },
+  { label: 'Natural increase', value: 3.5, color: '#d99a2b' },
+];
 
-    const wageBars = renderHorizontalBars({
-      items: SECTOR_WAGES.map((s) => ({
-        label: s.sector,
-        value: wageYear === '2025' ? s.wage2025 : s.wage2024,
-        highlight: s.sector === 'All Industries Average',
-      })),
-      maxVal: 60,
-      width: 480,
-      labelWidth: 162,
-      barHeight: 18,
-      gap: 6,
-      colorFn: (d) => (d.highlight ? '#B83227' : '#0E6F7A'),
-      valueFormat: (d) => `$${d.value.toFixed(2)}/hr`,
-    });
+const DEMOGRAPHIC_FACTS = [
+  {
+    title: 'The fastest growth in seventy years',
+    body: 'The population grew 1.8% in 2024 — about 744,000 people. Of that growth, 96.5% came from net migration and only 3.5% from births minus deaths.',
+    source: 'Statistics Canada, Demographic Estimates, 2024',
+  },
+  {
+    title: 'An ageing country, but slowly',
+    body: 'Median age reached 41.6 years in 2024, the highest on record. One in six Canadians is now 65 or older (16.1%), while children under 15 are 15.9% of the population.',
+    source: 'Statistics Canada, Demographic Estimates, 2024',
+  },
+  {
+    title: 'Immigration near target',
+    body: 'Canada admitted about 484,000 permanent residents in 2024, close to the federal target of 485,000. Temporary residents — students and workers — grew faster still, and now number over 2.8 million.',
+    source: 'Immigration, Refugees and Citizenship Canada, 2024; Statistics Canada, 2024',
+  },
+  {
+    title: 'Mostly urban, mostly near the border',
+    body: 'About 81% of Canadians live in urban areas, and roughly two in three live within 100 km of the United States border. Toronto (6.7 million), Montreal (4.4 million) and Vancouver (2.9 million) are the three largest metropolitan areas.',
+    source: 'Statistics Canada, Census of Population, 2021; Demographic Estimates, 2024',
+  },
+];
 
-    container.innerHTML = `
-      <div class="page-head">
-        <div>
-          <h1>Population &amp; Labour Force</h1>
-          <p>Age structure, migration rebalancing, employment &amp; NAICS hourly earnings.</p>
-        </div>
-        <div class="head-actions">
-          <button class="btn" id="export-wages-csv" type="button">Export Wages CSV</button>
-          <a class="btn" href="#/regions">By Province</a>
-        </div>
-      </div>
+export function renderPeoplePage(root) {
+  const popChart = lineChart({
+    labels: YEARS.map(String),
+    values: SERIES.population.values,
+    unit: 'm',
+    color: '#2f6b4f',
+  });
+  const facts = DEMOGRAPHIC_FACTS.map((f) => `<div class="panel"><h3>${escapeHtml(f.title)}</h3><p>${escapeHtml(f.body)}</p><p class="src"><b>Source:</b> ${escapeHtml(f.source)}</p></div>`).join('');
 
-      <section class="kpi-grid" aria-label="Population and labour indicators">
-        <div class="kpi-card" data-accent="navy">
-          <div class="kpi-top"><span class="kpi-label">Population</span><span class="pill pill-pos">+0.5% YoY</span></div>
-          <div class="kpi-row"><span class="kpi-val">41.80M</span></div>
-          <div class="kpi-sub">Jul 1, 2026 postcensal est.</div>
-          <div class="kpi-src">StatCan 17-10-0009 · Jul 2026</div>
-        </div>
-        <div class="kpi-card" data-accent="teal">
-          <div class="kpi-top"><span class="kpi-label">Median Age</span><span class="pill pill-neu">Jul 2025</span></div>
-          <div class="kpi-row"><span class="kpi-val">40.6 yrs</span></div>
-          <div class="kpi-sub">Life exp. 82.2 yrs · TFR 1.26</div>
-          <div class="kpi-src">StatCan 17-10-0005 · 2025</div>
-        </div>
-        <div class="kpi-card" data-accent="ochre">
-          <div class="kpi-top"><span class="kpi-label">Unemp. Rate</span><span class="pill pill-warn">64.8% LF</span></div>
-          <div class="kpi-row"><span class="kpi-val">6.7%</span></div>
-          <div class="kpi-sub">Age 15+ SA · Youth 13.7%</div>
-          <div class="kpi-src">StatCan 14-10-0287 · Oct 2026</div>
-        </div>
-        <div class="kpi-card" data-accent="red">
-          <div class="kpi-top"><span class="kpi-label">Hourly Wage</span><span class="pill pill-pos">+3.4% YoY</span></div>
-          <div class="kpi-row"><span class="kpi-val">$36.40</span></div>
-          <div class="kpi-sub">Median full-time ~$1,320/wk</div>
-          <div class="kpi-src">StatCan 14-10-0064 · 2025</div>
-        </div>
-      </section>
+  root.innerHTML = `
+    <p class="page-kicker">People &middot; population &amp; demography</p>
+    <h1 class="page-title">41 million people, still growing fast</h1>
+    <p class="page-lede">Canada passed 41 million people in 2024. Growth is almost entirely
+    migration-driven, the country keeps getting older, and four out of five
+    Canadians live in a city.</p>
+    <hr class="rule">
 
-      <section class="grid-2">
-        <article class="panel">
-          <div class="panel-head">
-            <div>
-              <h2 class="panel-title">Canada Population Age Pyramid (${pyramidYear})</h2>
-              <p class="panel-desc">Millions of residents by 10-year age cohort and gender.</p>
-            </div>
-            <div class="seg-group" role="group" aria-label="Pyramid reference year">
-              <button class="seg-btn" type="button" data-pyryear="2025" aria-pressed="${pyramidYear === '2025'}">Jul 2025</button>
-              <button class="seg-btn" type="button" data-pyryear="2024" aria-pressed="${pyramidYear === '2024'}">Jul 2024</button>
-            </div>
-          </div>
-          <div class="chart-box">${renderPopulationPyramid(AGE_COHORTS, pyrKey)}</div>
-          <div class="mini-metrics">
-            <div class="mini-box"><small>Total (Jul ${pyramidYear})</small><strong class="tabular">${totalLabel}</strong></div>
-            <div class="mini-box"><small>Ages 30–39 Peak</small><strong class="tabular">${peakLabel}</strong></div>
-            <div class="mini-box"><small>Share Age 65+</small><strong class="tabular">${seniorShare}</strong></div>
-          </div>
-          <div class="panel-foot">
-            <span>Source: Statistics Canada Table 17-10-0005-01 (July 1 cohorts).</span>
-          </div>
-        </article>
+    <div class="card-grid three">
+      <article class="stat-card">
+        <p class="label">Population</p>
+        <p class="value">41.0 <small>million</small></p>
+        <p class="delta up">+1.8% in 2024</p>
+        <p class="src"><b>Source:</b> Statistics Canada, Demographic Estimates, 2024</p>
+      </article>
+      <article class="stat-card">
+        <p class="label">Median age</p>
+        <p class="value">41.6 <small>years</small></p>
+        <p class="delta flat">Highest on record</p>
+        <p class="src"><b>Source:</b> Statistics Canada, Demographic Estimates, 2024</p>
+      </article>
+      <article class="stat-card">
+        <p class="label">Life expectancy</p>
+        <p class="value">81.6 <small>years</small></p>
+        <p class="delta up">Up from 81.3 in 2022</p>
+        <p class="src"><b>Source:</b> Statistics Canada, Deaths / life tables, 2023</p>
+      </article>
+    </div>
 
-        <article class="panel">
-          <div class="panel-head">
-            <div>
-              <h2 class="panel-title">Average Hourly Wages by Sector (${wageYear})</h2>
-              <p class="panel-desc">Labour Force Survey employee hourly rates (CAD).</p>
-            </div>
-            <div class="seg-group" role="group" aria-label="Wage reference year">
-              <button class="seg-btn" type="button" data-wageyear="2025" aria-pressed="${wageYear === '2025'}">2025</button>
-              <button class="seg-btn" type="button" data-wageyear="2024" aria-pressed="${wageYear === '2024'}">2024</button>
-            </div>
-          </div>
-          <div class="chart-box">${wageBars}</div>
-          <div class="panel-foot">
-            <span>Source: Statistics Canada Table 14-10-0064-01 (2024–2025 annual avg).</span>
-          </div>
-        </article>
-      </section>
+    <section class="panel">
+      <h2>Population, 2015&ndash;2024</h2>
+      <div class="figure">${popChart}</div>
+      <p class="fig-cap">${escapeHtml(SERIES_STORIES.population)}</p>
+      <p class="src"><b>Source:</b> ${escapeHtml(SERIES.population.source)}</p>
+    </section>
 
+    <div class="two-col">
       <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2 class="panel-title">Components of Demographic Growth (July 1 – June 30)</h2>
-            <p class="panel-desc">Net non-permanent residents dropped from +703.2k (2023/24) to +34.3k (2024/25).</p>
-          </div>
-          <span class="code-chip">StatCan 17-10-0008-01</span>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Census Year</th>
-                <th class="num">Births</th>
-                <th class="num">Deaths</th>
-                <th class="num">Natural Inc.</th>
-                <th class="num">Immigrants</th>
-                <th class="num">Net NPRs</th>
-                <th class="num">Net Intl. Migration</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${DEMOGRAPHIC_COMPONENTS.map(
-                (d) => `<tr>
-                <td><strong>${escapeHtml(d.period)}</strong></td>
-                <td class="num">${d.births.toLocaleString('en-CA')}</td>
-                <td class="num">${d.deaths.toLocaleString('en-CA')}</td>
-                <td class="num">+${d.natural.toLocaleString('en-CA')}</td>
-                <td class="num">${d.immigrants.toLocaleString('en-CA')}</td>
-                <td class="num"><span class="pill ${d.netNpr < 100000 ? 'pill-neu' : 'pill-pos'}">+${d.netNpr.toLocaleString('en-CA')}</span></td>
-                <td class="num"><strong>+${d.netIntl.toLocaleString('en-CA')}</strong></td>
-              </tr>`,
-              ).join('')}
-            </tbody>
-          </table>
-        </div>
+        <h2>Age structure, 2024</h2>
+        ${donutChart({ parts: AGE_BANDS, centre: '41.6 yrs' })}
+        <p class="fig-cap">Share of the population by age band. The working-age band (25&ndash;54) is the largest single group at 42.1%.</p>
+        <p class="src"><b>Source:</b> Statistics Canada, Demographic Estimates, 2024</p>
       </section>
-    `;
+      <section class="panel">
+        <h2>Where growth came from, 2024</h2>
+        ${donutChart({ parts: GROWTH_SPLIT, centre: '744k' })}
+        <p class="fig-cap">Net migration supplied 96.5% of 2024&rsquo;s growth; natural increase (births minus deaths) supplied the remaining 3.5% — about 63,000 people.</p>
+        <p class="src"><b>Source:</b> Statistics Canada, Demographic Estimates, 2024</p>
+      </section>
+    </div>
 
-    container.querySelectorAll('[data-pyryear]').forEach((b) =>
-      b.addEventListener('click', () => {
-        pyramidYear = b.dataset.pyryear;
-        draw();
-      }),
-    );
-    container.querySelectorAll('[data-wageyear]').forEach((b) =>
-      b.addEventListener('click', () => {
-        wageYear = b.dataset.wageyear;
-        draw();
-      }),
-    );
-    container.querySelector('#export-wages-csv')?.addEventListener('click', () => {
-      downloadCsv('canada-sector-wages-2024-2025.csv', SECTOR_WAGES, 'Statistics Canada Table 14-10-0064-01 (CAD/hr)');
-    });
-  }
-
-  draw();
+    <div class="two-col">
+      ${facts}
+    </div>`;
 }

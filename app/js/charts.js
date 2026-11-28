@@ -1,71 +1,116 @@
-// Core SVG chart primitives for initial paint: escapeHtml, renderSparkline, renderMacroChart, renderTileMap.
-
-const RAMPS = {
-  teal: ['#dceff1', '#a3d5db', '#57a9b4', '#187c87', '#0d4e57'],
-  red: ['#fae6e2', '#f2beb4', '#e08270', '#c44634', '#8b2317'],
-  ochre: ['#faefd5', '#f0d390', '#dda946', '#b87d14', '#7a5108'],
-  green: ['#ddf1e6', '#a4d9bc', '#5bb182', '#237e50', '#134e30'],
-  navy: ['#dde7f2', '#a8c2de', '#608cb8', '#265888', '#123252'],
-};
+// Small dependency-free SVG chart builders for Boreal Ledger.
+// Every chart is drawn from the data modules, with real axis labels and
+// values — no placeholder shapes, no canvas that a screenshot cannot show.
 
 export function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
-export function renderSparkline(values, color = '#0E6F7A') {
-  const min = Math.min(...values), span = Math.max(...values) - min || 1;
-  const pts = values.map((v, i) => [3 + (i * 72) / Math.max(1, values.length - 1), 21 - ((v - min) / span) * 18]);
-  const [lx, ly] = pts[pts.length - 1];
-  return `<svg viewBox="0 0 78 24" width="78" height="24" role="img" aria-label="Trend sparkline"><polyline fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}"/><circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.7" fill="${color}"/></svg>`;
+// Line chart with a zero line when the series crosses it, value labels on
+// the first, last and extreme points, and a light grid. Returns SVG markup.
+export function lineChart({ labels, values, unit = '', width = 640, height = 260, color = '#2f6b4f', zeroLine = true }) {
+  const padL = 46, padR = 14, padT = 18, padB = 30;
+  const innerW = width - padL - padR;
+  const innerH = height - padT - padB;
+  const min = Math.min(0, ...values);
+  const max = Math.max(0, ...values);
+  const span = max - min || 1;
+  const x = (i) => padL + (i * innerW) / (labels.length - 1);
+  const y = (v) => padT + innerH - ((v - min) / span) * innerH;
+  const zeroY = y(0);
+
+  const grid = [];
+  const steps = 4;
+  for (let s = 0; s <= steps; s += 1) {
+    const v = min + (span * s) / steps;
+    const gy = y(v);
+    grid.push(`<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${width - padR}" y2="${gy.toFixed(1)}" stroke="#e3dcc4" stroke-width="1"/>`);
+    grid.push(`<text x="${padL - 8}" y="${(gy + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#7d8b83">${formatTick(v)}</text>`);
+  }
+  const points = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const area = `${padL},${zeroY.toFixed(1)} ${points} ${x(values.length - 1).toFixed(1)},${zeroY.toFixed(1)}`;
+  const dots = values.map((v, i) => {
+    const isExtreme = v === Math.max(...values) || v === Math.min(...values);
+    const isEnd = i === 0 || i === values.length - 1;
+    if (!isExtreme && !isEnd) return '';
+    return `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.4" fill="${color}"/>` +
+      `<text x="${x(i).toFixed(1)}" y="${(y(v) - 9).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${color}">${formatTick(v)}${unit}</text>`;
+  }).join('');
+  const yearLabels = labels.map((lab, i) => {
+    if (i % 2 !== 0 && i !== labels.length - 1) return '';
+    return `<text x="${x(i).toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="11" fill="#7d8b83">${escapeHtml(lab)}</text>`;
+  }).join('');
+
+  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Line chart, ${labels[0]} to ${labels[labels.length - 1]}">
+    ${grid.join('')}
+    ${zeroLine ? `<line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${width - padR}" y2="${zeroY.toFixed(1)}" stroke="#b9ae8d" stroke-width="1.4"/>` : ''}
+    <polygon points="${area}" fill="${color}" opacity="0.10"/>
+    <polyline points="${points}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+    ${dots}${yearLabels}
+  </svg>`;
 }
 
-export function renderMacroChart({ labels, series, unit = '%', yMin, yMax, height = 192, zeroLine = false, targetBand = null }) {
-  const w = 560, left = 38, right = 86, top = 20, bottom = 24;
-  const plotW = w - left - right, plotH = height - top - bottom, span = yMax - yMin || 1;
-  const xOf = (i) => left + (i / Math.max(1, labels.length - 1)) * plotW;
-  const yOf = (v) => top + (1 - (v - yMin) / span) * plotH;
-
-  const grid = Array.from({ length: 5 }, (_, i) => {
-    const val = yMin + (span * i) / 4, y = yOf(val);
-    const lbl = unit === 'Mt' ? `${Math.round(val)}` : `${val % 1 === 0 ? val.toFixed(0) : val.toFixed(1)}${unit}`;
-    return `<line x1="${left}" y1="${y.toFixed(1)}" x2="${w - right}" y2="${y.toFixed(1)}" stroke="#e9e5dc"/><text x="${left - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#61727f">${lbl}</text>`;
+// Horizontal bar chart: label on the left, value on the right, bars scaled
+// to the largest value. Negative values (rare here) grow left from zero.
+export function barChart({ rows, width = 640, barHeight = 24, gap = 8, color = '#4c9a6d', format = (v) => String(v) }) {
+  const padL = 150, padR = 16, padB = 6;
+  const padT = 6, labelRoom = 118;
+  const max = Math.max(...rows.map((r) => Math.abs(r.value)), 1);
+  const height = padT + padB + rows.length * (barHeight + gap) - gap;
+  const bars = rows.map((row, i) => {
+    const top = padT + i * (barHeight + gap);
+    // Bars scale to the width left after reserving room for the value label,
+    // so the label never runs off the right edge of the chart.
+    const w = (Math.abs(row.value) / max) * (width - padL - padR - labelRoom);
+    const fill = row.color || color;
+    return `<text x="${padL - 10}" y="${top + barHeight / 2 + 4}" text-anchor="end" font-size="12.5" fill="#1d2b24">${escapeHtml(row.label)}</text>` +
+      `<rect x="${padL}" y="${top}" width="${Math.max(w, 2).toFixed(1)}" height="${barHeight}" rx="4" fill="${fill}"/>` +
+      `<text x="${padL + w + 8}" y="${top + barHeight / 2 + 4}" font-size="12.5" font-weight="700" fill="#1d2b24">${escapeHtml(format(row.value))}</text>`;
   }).join('');
-
-  const zeroEl = zeroLine && yMin < 0 && yMax > 0
-    ? `<line x1="${left}" y1="${yOf(0).toFixed(1)}" x2="${w - right}" y2="${yOf(0).toFixed(1)}" stroke="#7e8d99" stroke-dasharray="4 3"/>`
-    : '';
-  const bandEl = targetBand
-    ? `<rect x="${left}" y="${yOf(targetBand.high).toFixed(1)}" width="${plotW}" height="${(yOf(targetBand.low) - yOf(targetBand.high)).toFixed(1)}" fill="#e3f3eb"/><line x1="${left}" y1="${yOf(targetBand.high).toFixed(1)}" x2="${w - right}" y2="${yOf(targetBand.high).toFixed(1)}" stroke="#1d7a4f" stroke-dasharray="5 3"/><text x="${w - right - 4}" y="${(yOf(targetBand.high) + 12).toFixed(1)}" text-anchor="end" font-size="10" font-weight="700" fill="#155c3b">${escapeHtml(targetBand.label)}</text>`
-    : '';
-  const xLabels = labels.map((l, i) => `<text x="${xOf(i).toFixed(1)}" y="${height - 5}" text-anchor="middle" font-size="10.5" fill="#4f606e">${escapeHtml(l)}</text>`).join('');
-
-  const lines = series.map((s) => {
-    const pts = s.values.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`);
-    const lx = xOf(s.values.length - 1), ly = yOf(s.values[s.values.length - 1]);
-    const area = s.area ? `<polygon points="${xOf(0).toFixed(1)},${(top + plotH).toFixed(1)} ${pts.join(' ')} ${lx.toFixed(1)},${(top + plotH).toFixed(1)}" fill="${s.color}" opacity="0.09"/>` : '';
-    const dots = s.values.map((v, i) => `<circle cx="${xOf(i).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="3.3" fill="#fff" stroke="${s.color}" stroke-width="2"/>`).join('');
-    const peak = s.peak ? `<text x="${xOf(s.peak.index).toFixed(1)}" y="${(yOf(s.values[s.peak.index]) - 8).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${s.color}">${escapeHtml(s.peak.text)}</text>` : '';
-    return `${area}<polyline fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"${s.dashed ? ' stroke-dasharray="5 3"' : ''} points="${pts.join(' ')}"/>${dots}${peak}<text x="${(lx + 7).toFixed(1)}" y="${(ly + 4 + (s.dy || 0)).toFixed(1)}" font-size="11" font-weight="700" fill="${s.color}">${escapeHtml(s.endLabel)}</text>`;
-  }).join('');
-
-  return `<svg viewBox="0 0 ${w} ${height}" role="img" aria-label="Macroeconomic time series chart">${bandEl}${grid}${zeroEl}${xLabels}${lines}</svg>`;
+  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Bar chart of ${rows.length} values">
+    ${bars}
+  </svg>`;
 }
 
-export function renderTileMap(regions, metric, selectedCodes = []) {
-  const tileW = 54, tileH = 48, gap = 6, padX = 4;
-  const w = padX * 2 + 8 * tileW + 7 * gap, h = 2 * tileH + gap + 30;
-  const vals = regions.map((r) => r[metric.key]);
-  const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
-  const ramp = RAMPS[metric.palette] || RAMPS.teal;
-
-  const tiles = regions.map((r) => {
-    const x = padX + (r.col - 1) * (tileW + gap), y = 3 + (r.row - 1) * (tileH + gap);
-    const bin = Math.min(4, Math.max(0, Math.floor(((r[metric.key] - min) / span) * 4.99)));
-    const dark = bin >= 3, sel = selectedCodes.includes(r.code);
-    return `<g class="map-tile${sel ? ' selected' : ''}" data-region="${r.code}" tabindex="0" role="button" aria-label="${escapeHtml(r.name)} ${escapeHtml(metric.format(r[metric.key]))}"><rect x="${x}" y="${y}" width="${tileW}" height="${tileH}" rx="6" fill="${ramp[bin]}" stroke="${sel ? '#b83227' : '#fff'}" stroke-width="${sel ? '2.5' : '1.2'}"/><text x="${x + 27}" y="${y + 19}" text-anchor="middle" font-size="12.5" font-weight="800" fill="${dark ? '#fff' : '#10232d'}">${escapeHtml(r.code)}</text><text x="${x + 27}" y="${y + 36}" text-anchor="middle" font-size="11" font-weight="700" fill="${dark ? '#e8f4f6' : '#354856'}">${escapeHtml(metric.format(r[metric.key]))}</text></g>`;
+// Compact donut for a two- or three-way split. Centre label is the headline.
+export function donutChart({ parts, size = 190, centre, colours = ['#2f6b4f', '#d99a2b', '#2a7f8e', '#b4552d'] }) {
+  const r = 78, cx = size / 2, cy = size / 2;
+  const total = parts.reduce((s, p) => s + p.value, 0) || 1;
+  let angle = -90;
+  const arcs = parts.map((part, i) => {
+    const sweep = (part.value / total) * 360;
+    const a0 = (angle * Math.PI) / 180;
+    const a1 = ((angle + sweep) * Math.PI) / 180;
+    angle += sweep;
+    const large = sweep > 180 ? 1 : 0;
+    const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0);
+    const x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
+    const colour = part.color || colours[i % colours.length];
+    if (sweep >= 359.9) return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${colour}" stroke-width="26"/>`;
+    return `<path d="M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" fill="none" stroke="${colour}" stroke-width="26"/>`;
   }).join('');
+  const legend = parts.map((part, i) => {
+    const colour = part.color || colours[i % colours.length];
+    const pct = ((100 * part.value) / total).toFixed(1);
+    return `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px;font-size:13px;"><span style="width:11px;height:11px;border-radius:3px;background:${colour};display:inline-block;"></span>${escapeHtml(part.label)} ${pct}%</span>`;
+  }).join('');
+  return `<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;">
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="Share chart">
+      ${arcs}
+      <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="19" font-weight="700" fill="#14352a" font-family="Georgia, serif">${escapeHtml(centre)}</text>
+      <text x="${cx}" y="${cy + 18}" text-anchor="middle" font-size="11.5" fill="#7d8b83">of the total</text>
+    </svg>
+    <div>${legend}</div>
+  </div>`;
+}
 
-  const ly = h - 14;
-  const swatches = ramp.map((c, i) => `<rect x="${padX + 74 + i * 46}" y="${ly - 5}" width="44" height="7" rx="2" fill="${c}"/>`).join('');
-  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Canada 13-jurisdiction choropleth tile map">${tiles}<text x="${padX}" y="${ly + 2}" font-size="10" font-weight="700" fill="#61727f">Low: ${escapeHtml(metric.format(min))}</text>${swatches}<text x="${w - padX}" y="${ly + 2}" text-anchor="end" font-size="10" font-weight="700" fill="#61727f">High: ${escapeHtml(metric.format(max))}</text></svg>`;
+// Axis tick formatter: one decimal, no trailing ".0" on whole numbers.
+export function formatTick(v) {
+  const rounded = Math.round(v * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
